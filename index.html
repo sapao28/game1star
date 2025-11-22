@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Тайны Кремля: Патриотический Пазл</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Ruslan+Display&family=Roboto:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: #1a202c;
+            background-image: radial-gradient(#2d3748 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        h1, h2 {
+            font-family: 'Ruslan Display', cursive;
+        }
+
+        .puzzle-container {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 2px;
+            width: 100%;
+            max-width: 450px;
+            aspect-ratio: 1 / 1;
+            margin: 0 auto;
+            background-color: #4a5568;
+            border: 8px solid #c53030; /* Красная рамка */
+            border-radius: 8px;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+            overflow: hidden;
+            position: relative;
+        }
+
+        .puzzle-piece {
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+            transition: transform 0.3s ease-in-out, filter 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .puzzle-piece:hover {
+            filter: brightness(1.1);
+            z-index: 10;
+            outline: 2px solid #fbbf24;
+        }
+
+        .puzzle-piece canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Анимация победы */
+        @keyframes shine {
+            0% { box-shadow: 0 0 5px #fbbf24; }
+            50% { box-shadow: 0 0 20px #fbbf24, 0 0 40px #f59e0b; }
+            100% { box-shadow: 0 0 5px #fbbf24; }
+        }
+
+        .win-glow {
+            animation: shine 2s infinite;
+            border-color: #fbbf24;
+        }
+
+        /* Модальное окно */
+        .modal {
+            background: rgba(0, 0, 0, 0.85);
+            backdrop-filter: blur(4px);
+        }
+    </style>
+</head>
+<body class="text-white min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- Заголовок -->
+    <header class="text-center mb-6">
+        <h1 class="text-3xl md:text-5xl text-yellow-400 mb-2 text-shadow">Тайны Кремля</h1>
+        <p class="text-gray-300 text-sm md:text-base max-w-md mx-auto">
+            Восстанови картинку, поворачивая фрагменты, чтобы узнать секретную цифру!
+        </p>
+    </header>
+
+    <!-- Игровая область -->
+    <div id="game-container" class="w-full flex justify-center mb-6">
+        <div id="grid" class="puzzle-container">
+            <!-- Плитки будут сгенерированы здесь через JS -->
+            <div class="flex items-center justify-center w-full h-full bg-gray-800 text-gray-400">
+                Загрузка холста...
+            </div>
+        </div>
+    </div>
+
+    <!-- Панель управления -->
+    <div class="flex gap-4">
+        <button onclick="initGame()" class="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-6 rounded-full shadow-lg transition transform hover:scale-105 border-2 border-red-800">
+            Перемешать заново
+        </button>
+        <button id="check-btn" onclick="checkAnswerManual()" class="hidden bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-full shadow-lg transition transform hover:scale-105 border-2 border-green-800">
+            Ввести ответ
+        </button>
+    </div>
+
+    <!-- Скрытый холст для генерации изображения -->
+    <canvas id="masterCanvas" width="600" height="600" class="hidden"></canvas>
+
+    <!-- Модальное окно Победы/Задания -->
+    <div id="victory-modal" class="modal fixed inset-0 flex items-center justify-center z-50 hidden opacity-0 transition-opacity duration-300">
+        <div class="bg-white text-gray-800 rounded-lg p-8 max-w-sm w-full text-center shadow-2xl border-4 border-yellow-500 transform scale-95 transition-transform duration-300" id="modal-content">
+            <h2 class="text-3xl text-red-600 mb-4">Отлично!</h2>
+            <p class="text-lg mb-6">Картинка собрана. Теперь найди секретную цифру.</p>
+            
+            <div class="bg-blue-50 p-4 rounded-lg mb-6 border border-blue-200">
+                <p class="font-bold text-blue-900 mb-2">Задание:</p>
+                <p class="text-md">Посчитай, сколько всего <span class="text-red-600 font-bold">ЗВЁЗД</span> на картинке?</p>
+                <p class="text-xs text-gray-500 mt-2">(Считай и рубиновую звезду на башне, и золотые звезды салюта)</p>
+            </div>
+
+            <input type="number" id="secret-input" placeholder="Введите число" class="w-full text-center text-2xl p-2 border-2 border-gray-300 rounded mb-4 focus:outline-none focus:border-red-500">
+            
+            <button onclick="verifySecret()" class="w-full bg-red-600 text-white font-bold py-3 rounded hover:bg-red-700 transition">
+                Проверить
+            </button>
+            <p id="error-msg" class="text-red-500 mt-2 text-sm hidden">Неверно! Посчитай внимательнее.</p>
+        </div>
+    </div>
+
+    <!-- Модальное окно Финала -->
+    <div id="final-modal" class="modal fixed inset-0 flex items-center justify-center z-50 hidden">
+        <div class="bg-gradient-to-b from-red-600 to-red-800 text-white rounded-lg p-8 max-w-sm w-full text-center shadow-2xl border-4 border-yellow-400">
+            <div class="text-6xl mb-4">⭐</div>
+            <h2 class="text-4xl text-yellow-300 mb-4">ПОБЕДА!</h2>
+            <p class="text-xl mb-4">Секретная цифра верна!</p>
+            <div class="text-6xl font-bold text-white my-4 bg-white/20 rounded-lg py-4">7</div>
+            <p class="text-sm opacity-80">Ты настоящий знаток Кремля!</p>
+            <button onclick="closeFinalModal()" class="mt-6 text-yellow-200 underline hover:text-white">Закрыть</button>
+        </div>
+    </div>
+
+    <script>
+        // Конфигурация
+        const GRID_SIZE = 3; // 3x3
+        const TOTAL_STARS = 7; // 1 на башне + 6 салют
+        let tiles = [];
+        let isSolved = false;
+
+        // Инициализация при загрузке
+        window.onload = function() {
+            drawScene();
+            initGame();
+        };
+
+        // 1. Рисуем изображение "на лету" (без внешних картинок)
+        function drawScene() {
+            const canvas = document.getElementById('masterCanvas');
+            const ctx = canvas.getContext('2d');
+            const W = canvas.width;
+            const H = canvas.height;
+
+            // Небо (Градиент)
+            const gradient = ctx.createLinearGradient(0, 0, 0, H);
+            gradient.addColorStop(0, "#0f172a"); // Темно-синий
+            gradient.addColorStop(1, "#334155");
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, W, H);
+
+            // Функция рисования звезды
+            function drawStar(cx, cy, spikes, outerRadius, innerRadius, color, glow) {
+                let rot = Math.PI / 2 * 3;
+                let x = cx;
+                let y = cy;
+                let step = Math.PI / spikes;
+
+                ctx.beginPath();
+                ctx.moveTo(cx, cy - outerRadius);
+                for (let i = 0; i < spikes; i++) {
+                    x = cx + Math.cos(rot) * outerRadius;
+                    y = cy + Math.sin(rot) * outerRadius;
+                    ctx.lineTo(x, y);
+                    rot += step;
+
+                    x = cx + Math.cos(rot) * innerRadius;
+                    y = cy + Math.sin(rot) * innerRadius;
+                    ctx.lineTo(x, y);
+                    rot += step;
+                }
+                ctx.lineTo(cx, cy - outerRadius);
+                ctx.closePath();
+                
+                if (glow) {
+                    ctx.shadowBlur = 20;
+                    ctx.shadowColor = color;
+                } else {
+                    ctx.shadowBlur = 0;
+                }
+                
+                ctx.fillStyle = color;
+                ctx.fill();
+                ctx.shadowBlur = 0; // Reset
+            }
+
+            // Салют (6 золотых звезд) - Располагаем так, чтобы они попадали на разные плитки
+            const starsPos = [
+                {x: 100, y: 100, s: 15}, {x: 500, y: 120, s: 18}, 
+                {x: 80, y: 300, s: 12},  {x: 520, y: 280, s: 14},
+                {x: 150, y: 50, s: 10},  {x: 450, y: 60, s: 10}
+            ];
+            starsPos.forEach(p => drawStar(p.x, p.y, 5, p.s, p.s/2, "#fbbf24", true));
+
+            // Башня Кремля (Спасская - упрощенно)
+            const centerX = W / 2;
+            const towerBaseY = H - 50;
+            const towerWidth = 160;
+
+            // Основной массив башни
+            ctx.fillStyle = "#9b2c2c"; // Красный кирпич
+            ctx.fillRect(centerX - towerWidth/2, H - 250, towerWidth, 250);
+            
+            // Детали кирпичей
+            ctx.fillStyle = "#742a2a";
+            for(let i=0; i<5; i++) {
+                ctx.fillRect(centerX - towerWidth/2 + 10, H - 240 + (i*40), towerWidth - 20, 5);
+            }
+
+            // Верхний ярус (уже)
+            ctx.fillStyle = "#9b2c2c";
+            ctx.fillRect(centerX - 60, H - 330, 120, 80);
+
+            // Зеленый шатер
+            ctx.beginPath();
+            ctx.moveTo(centerX - 65, H - 330);
+            ctx.lineTo(centerX + 65, H - 330);
+            ctx.lineTo(centerX, H - 500); // Пик
+            ctx.closePath();
+            ctx.fillStyle = "#047857"; // Зеленый
+            ctx.fill();
+
+            // Часы (Куранты)
+            ctx.beginPath();
+            ctx.arc(centerX, H - 290, 35, 0, 2 * Math.PI);
+            ctx.fillStyle = "#1a202c"; // Черный фон
+            ctx.fill();
+            ctx.strokeStyle = "#fbbf24"; // Золотой ободок
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            
+            // Стрелки часов
+            ctx.beginPath();
+            ctx.moveTo(centerX, H - 290);
+            ctx.lineTo(centerX, H - 315); // Часовая на 12
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(centerX, H - 290);
+            ctx.lineTo(centerX + 15, H - 280); // Минутная
+            ctx.stroke();
+
+            // Рубиновая звезда (Верхушка)
+            // Ножка звезды
+            ctx.strokeStyle = "#fbbf24";
+            ctx.beginPath();
+            ctx.moveTo(centerX, H - 500);
+            ctx.lineTo(centerX, H - 520);
+            ctx.stroke();
+
+            // Сама звезда (7-я звезда на картинке)
+            drawStar(centerX, H - 550, 5, 30, 12, "#ef4444", true); // Красная звезда
+        }
+
+        // 2. Логика игры
+        function initGame() {
+            const grid = document.getElementById('grid');
+            const masterCanvas = document.getElementById('masterCanvas');
+            
+            grid.innerHTML = '';
+            tiles = [];
+            isSolved = false;
+            document.getElementById('check-btn').classList.add('hidden');
+            grid.classList.remove('win-glow');
+
+            // Размер одного кусочка
+            const pieceW = masterCanvas.width / GRID_SIZE;
+            const pieceH = masterCanvas.height / GRID_SIZE;
+
+            // Создаем кусочки
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'puzzle-piece';
+                    
+                    // Создаем мини-канвас для кусочка
+                    const c = document.createElement('canvas');
+                    c.width = pieceW;
+                    c.height = pieceH;
+                    const ctx = c.getContext('2d');
+                    
+                    // Вырезаем кусок из основного изображения
+                    ctx.drawImage(masterCanvas, 
+                        x * pieceW, y * pieceH, pieceW, pieceH, 
+                        0, 0, c.width, c.height
+                    );
+
+                    // Случайный поворот (90, 180, 270. 0 исключаем, чтобы не было сразу собрано)
+                    let rot = (Math.floor(Math.random() * 3) + 1) * 90; 
+                    
+                    // Сохраняем состояние
+                    const tileData = {
+                        el: cell,
+                        currentRot: rot
+                    };
+                    tiles.push(tileData);
+
+                    // Применяем поворот
+                    c.style.transform = `rotate(${rot}deg)`;
+                    c.style.transition = 'transform 0.3s';
+                    
+                    // Клик для вращения
+                    cell.onclick = () => rotateTile(tileData, c);
+                    
+                    cell.appendChild(c);
+                    grid.appendChild(cell);
+                }
+            }
+        }
+
+        function rotateTile(tile, canvasEl) {
+            if (isSolved) return;
+
+            tile.currentRot += 90;
+            canvasEl.style.transform = `rotate(${tile.currentRot}deg)`;
+
+            checkWin();
+        }
+
+        function checkWin() {
+            // Условие победы: текущий угол % 360 должен быть равен 0 для ВСЕХ плиток
+            const allCorrect = tiles.every(t => t.currentRot % 360 === 0);
+
+            if (allCorrect) {
+                isSolved = true;
+                const grid = document.getElementById('grid');
+                
+                // Визуальный эффект победы
+                grid.classList.add('win-glow');
+                
+                // Убираем границы между плитками для цельной картинки
+                grid.style.gap = '0';
+                
+                // Ждем окончания анимации и показываем модальное окно
+                setTimeout(() => {
+                    showModal();
+                }, 800);
+            }
+        }
+
+        // 3. Логика модальных окон
+        function showModal() {
+            const modal = document.getElementById('victory-modal');
+            const content = document.getElementById('modal-content');
+            modal.classList.remove('hidden');
+            // Небольшой хак для анимации появления
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                content.classList.remove('scale-95');
+                content.classList.add('scale-100');
+            }, 10);
+        }
+
+        function verifySecret() {
+            const input = document.getElementById('secret-input');
+            const errorMsg = document.getElementById('error-msg');
+            const val = parseInt(input.value);
+
+            if (val === TOTAL_STARS) {
+                // Правильный ответ
+                document.getElementById('victory-modal').classList.add('hidden');
+                document.getElementById('final-modal').classList.remove('hidden');
+            } else {
+                errorMsg.classList.remove('hidden');
+                input.classList.add('border-red-500');
+                input.classList.add('text-red-600');
+            }
+        }
+
+        function closeFinalModal() {
+            document.getElementById('final-modal').classList.add('hidden');
+            // Можно перезапустить игру
+            setTimeout(initGame, 500);
+        }
+
+        // Ручной вызов окна ответа (если ребенок собрал, но окно случайно закрыл или что-то пошло не так)
+        function checkAnswerManual() {
+            showModal();
+        }
+    </script>
+</body>
+</html>
